@@ -6,6 +6,7 @@
 <title>تطبيق تسليم وإرجاع الأجهزة</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
 *{box-sizing:border-box}
 body{font-family:'Segoe UI',Tahoma,sans-serif;margin:0;padding:12px;background:#f4f7f6;color:#333}
@@ -33,6 +34,8 @@ td button{min-width:54px;min-height:36px;margin:2px;padding:4px 8px;font-size:13
 .found{display:flex;gap:8px;align-items:center;margin-top:8px}
 .found input[type=checkbox]{width:22px;height:22px;flex:none}
 .found input[type=text]{direction:ltr}
+#summary{margin:10px 0;font-size:14px;text-align:center}
+.report{border:1px solid #ddd;border-radius:6px;padding:8px;margin-top:8px;font-size:13px}
 dialog{width:min(92vw,420px);border:0;border-radius:8px;padding:16px}
 dialog::backdrop{background:rgba(0,0,0,.5)}
 #printDoc{display:none}
@@ -100,9 +103,10 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
         <option>Fttr 1+2</option><option>Fttr 1+3</option><option>Fttr extender</option><option>Router 5G</option>
       </select>
       <label for="serialNumbers">الأرقام التسلسلية (S/N) - كل رقم في سطر</label>
-      <textarea id="serialNumbers" rows="4" dir="ltr" placeholder="48575443505C12B5"></textarea>
+      <textarea id="serialNumbers" rows="4" dir="ltr" placeholder="48575443505C12B5  |  5G: 867415080850755"></textarea>
 
       <div class="buttons">
+        <button type="button" id="scanBtn">مسح الباركود بالكاميرا</button>
         <label class="file-btn gray">قراءة السيريال من صورة
           <input type="file" id="imageInput" accept="image/*">
         </label>
@@ -119,11 +123,20 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
     </div>
   </form>
 
+  <div class="buttons"><button type="button" id="archiveBtn" class="gray">حفظ الكشف في السجل</button></div>
+
   <h3 id="tableTitle" style="text-align:center"></h3>
   <table id="dataTable">
     <thead><tr><th>#</th><th>نوع الجهاز</th><th>الرقم التسلسلي</th><th>إجراءات</th></tr></thead>
     <tbody></tbody>
   </table>
+  <div id="summary"></div>
+
+  <div class="box">
+    <div class="box-title">سجل الكشوف السابقة</div>
+    <input id="search" dir="auto" placeholder="ابحث بالسيريال أو اسم المستلم">
+    <div id="history"></div>
+  </div>
 </div>
 
 <dialog id="editDialog">
@@ -133,6 +146,12 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
     <button type="button" id="saveEdit" class="green">حفظ التعديل</button>
     <button type="button" id="cancelEdit" class="gray">إلغاء</button>
   </div>
+</dialog>
+
+<dialog id="scanDialog">
+  <div id="reader"></div>
+  <p id="scanStatus" role="status"></p>
+  <div class="buttons"><button type="button" id="closeScan" class="gray">إغلاق</button></div>
 </dialog>
 
 <div id="printDoc"></div>
@@ -145,8 +164,15 @@ let editIndex = -1;
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // مقارنة السيريال بدون البادئة SN والمسافات وحالة الأحرف
-const norm = s => String(s).replace(/^\s*(s\/?n)\s*[:：]\s*/i, '').replace(/\s+/g, '').toUpperCase();
-const format = s => { const n = norm(s); return n && n !== '-' ? 'SN:' + n : '-'; };
+const norm = s => String(s).replace(/^\s*(s\/?n|imei\d?)\s*[:：]\s*/i, '').replace(/\s+/g, '').toUpperCase();
+const format = s => { const n = norm(s); return n && n !== '-' ? (isImei(n) ? 'IMEI:' : 'SN:') + n : '-'; };
+const SERIAL_PATTERN = /^[0-9A-F]{16}$/;
+// IMEI: ‏15 رقماً مع خانة تحقق (خوارزمية Luhn)
+const isImei = n => /^\d{15}$/.test(n) &&
+  [...n].reduce((sum, d, i) => { const v = i % 2 ? d * 2 : +d; return sum + (v > 9 ? v - 9 : v); }, 0) % 10 === 0;
+const isSerial = n => SERIAL_PATTERN.test(n) || isImei(n);
+const isValid = (serial, type) => serial === '-' || (type === 'Router 5G' ? isImei : n => SERIAL_PATTERN.test(n))(norm(serial));
+const rule = type => type === 'Router 5G' ? 'IMEI من 15 رقماً' : '16 خانة من 0-9 و A-F';
 const isReturn = () => $('operationType').value.includes('إرجاع');
 const findDuplicate = (serial, skip) =>
   serial === '-' ? -1 : items.findIndex((it, i) => i !== skip && norm(it.serialNumber) === norm(serial));
@@ -161,7 +187,15 @@ function updateLabels() {
   $('tableTitle').textContent = 'جدول الأجهزة الخاصة بـ (' + $('operationType').value + ')';
 }
 
+function counts() {
+  const c = {};
+  items.forEach(it => c[it.deviceType] = (c[it.deviceType] || 0) + 1);
+  return Object.entries(c);
+}
+const summaryText = () => counts().map(([t, n]) => `${t}: ${n}`).join(' | ');
+
 function render() {
+  $('summary').textContent = items.length ? `الإجمالي ${items.length} — ${summaryText()}` : '';
   document.querySelector('#dataTable tbody').innerHTML = items.map((it, i) =>
     `<tr><td>${i + 1}</td><td>${esc(it.deviceType)}</td><td class="sn">${esc(it.serialNumber)}</td>
      <td><button type="button" class="yellow" data-edit="${i}">تعديل</button><button type="button" class="red" data-del="${i}">مسح</button></td></tr>`
@@ -185,6 +219,7 @@ $('cancelEdit').onclick = () => $('editDialog').close();
 $('saveEdit').onclick = () => {
   const type = $('editType').value, serial = format($('editSerial').value);
   if (!type) return alert('يرجى اختيار نوع الجهاز!');
+  if (!isValid(serial, type)) return alert('المطلوب ' + rule(type));
   const dup = findDuplicate(serial, editIndex);
   if (dup > -1) return alert(`تكرار: الرقم ${serial} موجود في السطر ${dup + 1}`);
   items[editIndex] = { deviceType: type, serialNumber: serial };
@@ -197,6 +232,8 @@ $('dataForm').onsubmit = e => {
   if (!type) return alert('يرجى اختيار نوع الجهاز!');
   const serials = $('serialNumbers').value.split('\n').map(s => s.trim()).filter(Boolean);
   const duplicates = [];
+  const invalid = serials.filter(raw => !isValid(format(raw), type));
+  if (invalid.length) return alert(`أرقام غير صحيحة (المطلوب ${rule(type)}):\n` + invalid.join('\n'));
   (serials.length ? serials : ['-']).forEach(raw => {
     const serial = format(raw);
     const dup = findDuplicate(serial);
@@ -225,14 +262,17 @@ $('imageInput').onchange = async e => {
     const { data } = await Tesseract.recognize(file, 'eng');
     const words = data.text.toUpperCase()
       .replace(/S\/?N\s*[:：]?/g, ' ')
-      .split(/[^A-Z0-9-]+/)
-      .filter(w => w.length >= 8 && /\d/.test(w));
+      .split(/[^A-Z0-9]+/)
+      .filter(w => (w.match(/\d/g) || []).length >= 4)
+      // تصحيح أخطاء القراءة الشائعة: هذه الأحرف ليست ضمن النظام السداسي عشري
+      .map(w => w.replace(/O/g, '0').replace(/[IL]/g, '1').replace(/S/g, '5'))
+      .filter(isSerial);
     const found = [...new Set(words)];
     if (!found.length) {
       $('ocrStatus').textContent = 'لم يتم العثور على رقم تسلسلي. صوّر الملصق عن قرب وبإضاءة جيدة.';
       return;
     }
-    $('ocrStatus').textContent = 'حدد الأرقام الصحيحة وراجعها (قد يختلط 0 مع O و 8 مع B):';
+    $('ocrStatus').textContent = 'حدد الأرقام الصحيحة وراجعها (قد يختلط 8 مع B و 0 مع D):';
     $('ocrResults').innerHTML = found.map(s =>
       `<div class="found"><input type="checkbox"><input type="text" value="${esc(s)}"></div>`).join('') +
       '<div class="buttons"><button type="button" id="useFound">إضافة المحدد إلى الحقل</button></div>';
@@ -259,7 +299,8 @@ $('excelBtn').onclick = () => {
     ['التاريخ', date], ['نوع العملية', $('operationType').value], ['حالة الجهاز', $('deviceState').value],
     [$('supervisorLabel').textContent, $('supervisor').value], [$('receiverLabel').textContent, $('receiver').value],
     [], ['#', 'نوع الجهاز', 'الرقم التسلسلي'],
-    ...items.map((it, i) => [i + 1, it.deviceType, it.serialNumber])
+    ...items.map((it, i) => [i + 1, it.deviceType, it.serialNumber]),
+    [], ['ملخص حسب النوع', 'العدد'], ...counts(), ['الإجمالي', items.length]
   ];
   const sheet = XLSX.utils.aoa_to_sheet(rows);
   sheet['!cols'] = [{ wch: 22 }, { wch: 26 }, { wch: 34 }];
@@ -288,6 +329,7 @@ function buildPrint() {
     </div>
     <table><thead><tr><th style="width:8%">#</th><th style="width:32%">نوع الجهاز</th><th>الرقم التسلسلي (Serial Number)</th></tr></thead>
     <tbody>${items.map((it, i) => `<tr><td>${i + 1}</td><td><span class="badge">${esc(it.deviceType)}</span></td><td class="sn">${esc(it.serialNumber)}</td></tr>`).join('')}</tbody></table>
+    <p><b>ملخص حسب النوع:</b> <span dir="auto">${esc(summaryText())}</span></p>
     <div class="p-end">
       <div class="p-signs">
         ${card(isReturn() ? 'جهة الإرجاع (المُرجِع)' : 'جهة التسليم (المُسلِّم)', $('supervisor').value)}
@@ -302,6 +344,84 @@ $('printBtn').onclick = () => {
   window.print();
 };
 window.addEventListener('beforeprint', buildPrint);
+
+/* ===== مسح الباركود ===== */
+let scanner = null;
+async function stopScan() {
+  const active = scanner;
+  scanner = null;
+  if (active) { try { await active.stop(); active.clear(); } catch (e) {} }
+}
+$('scanBtn').onclick = async () => {
+  if (!window.Html5Qrcode) return alert('تعذر تحميل أداة المسح. تأكد من اتصال الإنترنت.');
+  $('scanDialog').showModal();
+  $('scanStatus').textContent = 'وجّه الكاميرا نحو باركود السيريال';
+  const current = scanner = new Html5Qrcode('reader');
+  try {
+    await current.start({ facingMode: 'environment' }, { fps: 10 }, text => {
+      const serial = format(text);
+      if (!isSerial(norm(serial))) return;
+      const list = $('serialNumbers').value.split('\n').filter(Boolean);
+      if (list.some(s => norm(s) === norm(serial))) return;
+      if (findDuplicate(serial) > -1) { $('scanStatus').textContent = 'مكرر في الجدول: ' + serial; return; }
+      $('serialNumbers').value = [...list, norm(serial)].join('\n');
+      $('scanStatus').textContent = 'تمت قراءة: ' + norm(serial);
+      if (navigator.vibrate) navigator.vibrate(150);
+    });
+    if (scanner !== current) { await current.stop(); current.clear(); }
+  } catch (e) {
+    $('scanStatus').textContent = 'تعذر فتح الكاميرا. اسمح للموقع باستخدامها ثم حاول مجدداً.';
+  }
+};
+$('closeScan').onclick = () => $('scanDialog').close();
+$('scanDialog').onclose = stopScan;
+
+/* ===== سجل الكشوف ===== */
+const HISTORY_KEY = 'unitelHistory';
+let reports = [];
+try { reports = JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch (e) {}
+const fields = ['operationType', 'deviceState', 'supervisor', 'receiver'];
+
+function saveHistory(list) {
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); }
+  catch (e) { alert('تعذر الحفظ: مساحة التخزين ممتلئة أو غير متاحة'); return; }
+  reports = list;
+  renderHistory();
+}
+function renderHistory() {
+  const q = $('search').value.trim().toUpperCase();
+  const match = r => !q || (r.receiver + ' ' + r.supervisor).toUpperCase().includes(q)
+    || r.items.some(it => it.serialNumber.toUpperCase().includes(q));
+  $('history').innerHTML = reports.filter(match).map(r =>
+    `<div class="report"><b>كشف رقم ${r.no}</b> — ${esc(r.date)} — ${esc(r.operationType)}<br>
+     المشرف/المرجِع: ${esc(r.supervisor) || '-'} | المستلم: ${esc(r.receiver) || '-'} | الأجهزة: ${r.items.length}
+     <div class="buttons"><button type="button" data-open="${r.no}">فتح</button><button type="button" class="red" data-remove="${r.no}">حذف</button></div></div>`
+  ).join('') || '<p>لا توجد نتائج</p>';
+}
+$('archiveBtn').onclick = () => {
+  if (!items.length) return alert('الجدول فارغ!');
+  const report = { no: reports.reduce((m, r) => Math.max(m, r.no), 0) + 1,
+    date: new Date().toLocaleDateString('en-GB'), items: items.map(it => ({ ...it })) };
+  fields.forEach(f => report[f] = $(f).value);
+  saveHistory([report, ...reports]);
+  if (reports[0] === report) alert('تم حفظ الكشف رقم ' + report.no);
+};
+$('search').oninput = renderHistory;
+$('history').onclick = e => {
+  const { open, remove } = e.target.dataset;
+  if (remove && confirm('حذف الكشف رقم ' + remove + ' من السجل؟')) saveHistory(reports.filter(r => r.no !== +remove));
+  if (open) {
+    if (items.length && !confirm('سيتم استبدال الجدول الحالي. متابعة؟')) return;
+    const report = reports.find(r => r.no === +open);
+    fields.forEach(f => $(f).value = report[f]);
+    items = report.items.map(it => ({ ...it }));
+    save(); updateLabels(); render(); window.scrollTo(0, 0);
+  }
+};
+renderHistory();
+
+/* ===== العمل بدون إنترنت ===== */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 $('operationType').onchange = updateLabels;
 try { items = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
