@@ -1,6 +1,10 @@
-const CACHE = 'unitel-v1';
+const CACHE = 'unitel-v3';
 const FILES = [
   './',
+  'manifest.json',
+  'apple-touch-icon.png',
+  'icon-192.png',
+  'icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
   'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
   'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'
