@@ -1,6 +1,7 @@
-const CACHE = 'unitel-v3';
+const CACHE = 'unitel-v4';
 const FILES = [
   './',
+  'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',
   'manifest.json',
   'apple-touch-icon.png',
   'icon-192.png',
