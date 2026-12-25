@@ -59,15 +59,15 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   .p-head h3{color:#0284c7;font-size:18px;margin:0}
   .p-head .logo-img{width:190px;margin:0}.p-head .logo{margin:0}.p-head .logo-title{font-size:24px}.p-head .logo-sub{font-size:9px;border:0}
   .p-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px 30px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;padding:10px 16px;margin-bottom:14px;font-size:13px}
-  #printDoc th{background:#1A2536;padding:8px}
-  #printDoc td{border:0;border-bottom:1px solid #e2e8f0;padding:6px 8px}
+  #printDoc th{background:#1A2536;padding:5px}
+  #printDoc td{border:0;border-bottom:1px solid #e2e8f0;padding:2px 8px}
   #printDoc tr{break-inside:avoid}
   .badge{padding:2px 10px;border-radius:6px;font-size:11px;font-weight:bold;background:#e0f2fe;color:#0369a1}
-  .p-end{break-inside:avoid;margin-top:25px}
+  .p-end{break-inside:avoid;margin-top:12px}
   .p-signs{display:flex;gap:15px}
   .p-card{flex:1;border:1px dashed #94a3b8;border-radius:8px;padding:12px 15px}
   .p-card b{display:block;text-align:center}
-  .p-card p{margin:10px 0}
+  .p-row{display:flex;gap:12px;margin-top:8px}
   .watermark{margin-top:18px;text-align:left;direction:ltr;font:bold 12px monospace;color:#334155}
 @media print{
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -327,22 +327,24 @@ $('excelBtn').onclick = () => {
 function buildPrint() {
   const now = new Date();
   const title = isReturn() ? 'كشف إرجاع أجهزة' : 'كشف تسليم أجهزة';
-  const card = (label, name) => `<div class="p-card"><b>${label}:</b>
-    <p>الاسم: ${esc(name.trim()) || '........................................'}</p>
-    <p>التوقيع: ........................................</p>
-    <p>التاريخ: ..... / ..... / ${now.getFullYear()} م</p></div>`;
+  const row = (label, value) => `<div class="p-row"><span>${label}</span><span>${value}</span></div>`;
+  const dots = '....................................';
+  const card = (label, name) => `<div class="p-card"><b>${label}</b>
+    ${row('الاسم', esc(name.trim()) || dots)}
+    ${row('التوقيع', dots)}
+    ${row('التاريخ', `<bdi dir="ltr">..... / ..... / ${now.getFullYear()}</bdi>`)}</div>`;
   $('printDoc').innerHTML = `
     <div class="p-head"><h3>${title}</h3>
       <img class="logo-img" src="${$('logo').src}" alt="UNITEL"></div>
     <div class="p-meta">
-      <div><b>إجمالي عدد الأجهزة:</b> ${items.length}</div>
-      <div><b>التاريخ:</b> ${now.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
-      <div><b>نوع العملية:</b> ${$('operationType').value}</div>
-      <div><b>حالة الجهاز:</b> ${$('deviceState').value}</div>
+      <div class="p-row"><b>إجمالي عدد الأجهزة</b> ${items.length}</div>
+      <div class="p-row"><b>التاريخ</b> ${now.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+      <div class="p-row"><b>نوع العملية</b> ${$('operationType').value}</div>
+      <div class="p-row"><b>حالة الجهاز</b> ${$('deviceState').value}</div>
     </div>
     <table><thead><tr><th style="width:8%">#</th><th style="width:32%">نوع الجهاز</th><th>الرقم التسلسلي (Serial Number)</th></tr></thead>
     <tbody>${items.map((it, i) => `<tr><td>${i + 1}</td><td><span class="badge">${esc(it.deviceType)}</span></td><td class="sn">${esc(it.serialNumber)}</td></tr>`).join('')}</tbody></table>
-    <p><b>ملخص حسب النوع:</b> <span dir="auto">${esc(summaryText())}</span></p>
+    <div class="p-row"><b>ملخص حسب النوع</b><bdi dir="ltr">${esc(summaryText())}</bdi></div>
     <div class="p-end">
       <div class="p-signs">
         ${card(isReturn() ? 'جهة الإرجاع (المُرجِع)' : 'جهة التسليم (المُسلِّم)', $('supervisor').value)}
