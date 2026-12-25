@@ -11,7 +11,6 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-title" content="UNITEL">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
 .logo-img{display:block;margin:0 auto;width:100%;max-width:320px;height:auto}
 *{box-sizing:border-box}
@@ -55,25 +54,25 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 }
 
 @page{size:A4 portrait;margin:8mm 10mm}
-  .p-head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #007bff;padding-bottom:6px;margin-bottom:12px}
-  .p-head h3{color:#0284c7;font-size:18px;margin:0}
-  .p-head .logo-img{width:190px;margin:0}.p-head .logo{margin:0}.p-head .logo-title{font-size:24px}.p-head .logo-sub{font-size:9px;border:0}
-  .p-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px 30px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;padding:10px 16px;margin-bottom:14px;font-size:13px}
-  #printDoc th{background:#1A2536;padding:5px}
-  #printDoc td{border:0;border-bottom:1px solid #e2e8f0;padding:2px 8px}
-  #printDoc tr{break-inside:avoid}
-  .badge{padding:2px 10px;border-radius:6px;font-size:11px;font-weight:bold;background:#e0f2fe;color:#0369a1}
-  .p-end{break-inside:avoid;margin-top:12px}
-  .p-signs{display:flex;gap:15px}
-  .p-card{flex:1;border:1px dashed #94a3b8;border-radius:8px;padding:12px 15px}
-  .p-card b{display:block;text-align:center}
-  .p-row{display:flex;gap:12px;margin-top:8px}
-  .watermark{margin-top:18px;text-align:left;direction:ltr;font:bold 12px monospace;color:#334155}
 @media print{
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body{padding:0;background:#fff;color:#1e293b;font-size:12px}
   .container,dialog{display:none!important}
   #printDoc{display:block}
+  .p-head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #007bff;padding-bottom:6px;margin-bottom:12px}
+  .p-head h3{color:#0284c7;font-size:18px;margin:0}
+  .p-head .logo-img{width:190px;margin:0}.p-head .logo{margin:0}.p-head .logo-title{font-size:24px}.p-head .logo-sub{font-size:9px;border:0}
+  .p-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px 30px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:6px;padding:10px 16px;margin-bottom:14px;font-size:13px}
+  #printDoc th{background:#1A2536;padding:8px}
+  #printDoc td{border:0;border-bottom:1px solid #e2e8f0;padding:6px 8px}
+  #printDoc tr{break-inside:avoid}
+  .badge{padding:2px 10px;border-radius:6px;font-size:11px;font-weight:bold;background:#e0f2fe;color:#0369a1}
+  .p-end{break-inside:avoid;margin-top:25px}
+  .p-signs{display:flex;gap:15px}
+  .p-card{flex:1;border:1px dashed #94a3b8;border-radius:8px;padding:12px 15px}
+  .p-card b{display:block;text-align:center}
+  .p-card p{margin:10px 0}
+  .watermark{margin-top:18px;text-align:left;direction:ltr;font:bold 12px monospace;color:#334155}
 }
 </style>
 </head>
@@ -157,14 +156,6 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   <div id="reader"></div>
   <p id="scanStatus" role="status"></p>
   <div class="buttons"><button type="button" id="closeScan" class="gray">إغلاق</button></div>
-</dialog>
-
-<dialog id="pdfDialog">
-  <p>ملف PDF جاهز</p>
-  <div class="buttons">
-    <button type="button" id="sharePdf" class="green">مشاركة / حفظ PDF</button>
-    <button type="button" id="closePdf" class="gray">إغلاق</button>
-  </div>
 </dialog>
 
 <div id="printDoc"></div>
@@ -327,24 +318,22 @@ $('excelBtn').onclick = () => {
 function buildPrint() {
   const now = new Date();
   const title = isReturn() ? 'كشف إرجاع أجهزة' : 'كشف تسليم أجهزة';
-  const row = (label, value) => `<div class="p-row"><span>${label}</span><span>${value}</span></div>`;
-  const dots = '....................................';
-  const card = (label, name) => `<div class="p-card"><b>${label}</b>
-    ${row('الاسم', esc(name.trim()) || dots)}
-    ${row('التوقيع', dots)}
-    ${row('التاريخ', `<bdi dir="ltr">..... / ..... / ${now.getFullYear()}</bdi>`)}</div>`;
+  const card = (label, name) => `<div class="p-card"><b>${label}:</b>
+    <p>الاسم: ${esc(name.trim()) || '........................................'}</p>
+    <p>التوقيع: ........................................</p>
+    <p>التاريخ: ..... / ..... / ${now.getFullYear()} م</p></div>`;
   $('printDoc').innerHTML = `
     <div class="p-head"><h3>${title}</h3>
       <img class="logo-img" src="${$('logo').src}" alt="UNITEL"></div>
     <div class="p-meta">
-      <div class="p-row"><b>إجمالي عدد الأجهزة</b> ${items.length}</div>
-      <div class="p-row"><b>التاريخ</b> ${now.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
-      <div class="p-row"><b>نوع العملية</b> ${$('operationType').value}</div>
-      <div class="p-row"><b>حالة الجهاز</b> ${$('deviceState').value}</div>
+      <div><b>إجمالي عدد الأجهزة:</b> ${items.length}</div>
+      <div><b>التاريخ:</b> ${now.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+      <div><b>نوع العملية:</b> ${$('operationType').value}</div>
+      <div><b>حالة الجهاز:</b> ${$('deviceState').value}</div>
     </div>
     <table><thead><tr><th style="width:8%">#</th><th style="width:32%">نوع الجهاز</th><th>الرقم التسلسلي (Serial Number)</th></tr></thead>
     <tbody>${items.map((it, i) => `<tr><td>${i + 1}</td><td><span class="badge">${esc(it.deviceType)}</span></td><td class="sn">${esc(it.serialNumber)}</td></tr>`).join('')}</tbody></table>
-    <div class="p-row"><b>ملخص حسب النوع</b><bdi dir="ltr">${esc(summaryText())}</bdi></div>
+    <p><b>ملخص حسب النوع:</b> <span dir="auto">${esc(summaryText())}</span></p>
     <div class="p-end">
       <div class="p-signs">
         ${card(isReturn() ? 'جهة الإرجاع (المُرجِع)' : 'جهة التسليم (المُسلِّم)', $('supervisor').value)}
@@ -356,46 +345,7 @@ function buildPrint() {
 $('printBtn').onclick = () => {
   if (!items.length) return alert('يرجى إضافة أجهزة إلى الجدول قبل الطباعة!');
   buildPrint();
-  // التطبيق المثبت على الشاشة الرئيسية: إنشاء ملف PDF بدل نافذة الطباعة
-  if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) makePdf();
-  else window.print();
-};
-
-let pdfFile = null;
-async function makePdf() {
-  if (!window.html2pdf) return alert('تعذر تحميل أداة PDF. تأكد من اتصال الإنترنت.');
-  const doc = $('printDoc'), button = $('printBtn');
-  button.disabled = true;
-  button.textContent = 'جاري إنشاء PDF...';
-  doc.style.cssText = 'display:block;width:718px;background:#fff;color:#1e293b;font-size:12px';
-  try {
-    const blob = await html2pdf().set({
-      margin: [8, 10], image: { type: 'jpeg', quality: 0.95 },
-      html2canvas: { scale: 2, scrollX: 0, scrollY: 0 },
-      jsPDF: { unit: 'mm', format: 'a4' },
-      pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.p-end'] }
-    }).from(doc).outputPdf('blob');
-    const name = 'UNITEL-' + new Date().toLocaleDateString('en-GB').replace(/\//g, '-') + '.pdf';
-    pdfFile = new File([blob], name, { type: 'application/pdf' });
-    $('pdfDialog').showModal();
-  } catch (e) {
-    alert('تعذر إنشاء ملف PDF');
-  } finally {
-    doc.style.cssText = '';
-    button.disabled = false;
-    button.textContent = 'طباعة / حفظ PDF';
-  }
-}
-$('closePdf').onclick = () => $('pdfDialog').close();
-$('sharePdf').onclick = async () => {
-  if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-    try { await navigator.share({ files: [pdfFile] }); } catch (e) {}
-    return;
-  }
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(pdfFile);
-  link.download = pdfFile.name;
-  link.click();
+  window.print();
 };
 window.addEventListener('beforeprint', buildPrint);
 
